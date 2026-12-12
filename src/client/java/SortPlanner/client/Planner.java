@@ -219,6 +219,119 @@ public final class Planner {
             if (++cur[1] >= order.get(cur[0]).length) { cur[0]++; cur[1] = 0; }
     }
 
+    // ---- Incremental updates (no re-plan) ----
+
+    private record Spot(String key, int index, boolean near) {}
+
+    /** Puts these stacks into the existing plan without moving anything else. */
+    public static String addItems(Minecraft mc, List<ItemStack> items) {
+        if (mc.level == null) return "Sort Planner: not in a world";
+        if (Plan.TARGETS.isEmpty()) return "Sort Planner: no plan yet - press L first";
+        Categorizer.ensureLoaded(mc);
+
+        List<Pool> pools = new ArrayList<>();
+        for (ItemStack s : items) {
+            if (s.isEmpty()) continue;
+            Pool found = null;
+            for (Pool p : pools) if (ItemStack.isSameItemSameComponents(p.tmpl, s)) { found = p; break; }
+            if (found != null) found.count += s.getCount();
+            else pools.add(new Pool(s.copyWithCount(1), s.getCount()));
+        }
+
+        int topped = 0, near = 0, elsewhere = 0, noFit = 0;
+        for (Pool p : pools) {
+            int max = p.tmpl.getMaxStackSize();
+            int left = p.count;
+            for (var e : Plan.TARGETS.entrySet()) {                 // 1. top up planned stacks
+                if (Plan.isTemp(e.getKey())) continue;
+                List<ItemStack> t = e.getValue();
+                for (int i = 0; i < t.size() && left > 0; i++) {
+                    ItemStack s = t.get(i);
+                    if (s.isEmpty() || !ItemStack.isSameItemSameComponents(s, p.tmpl) || s.getCount() >= max) continue;
+                    int add = Math.min(max - s.getCount(), left);
+                    t.set(i, s.copyWithCount(s.getCount() + add));
+                    left -= add; topped++;
+                }
+            }
+            String cat = Categorizer.categoryOf(mainItem(p.tmpl));
+            while (left > 0) {                                      // 2. new stacks in free planned slots
+                Spot spot = findSpot(p.tmpl, cat);
+                if (spot == null) { noFit += (left + max - 1) / max; break; }
+                int n = Math.min(max, left);
+                Plan.TARGETS.get(spot.key()).set(spot.index(), p.tmpl.copyWithCount(n));
+                left -= n;
+                if (spot.near()) near++; else elsewhere++;
+            }
+        }
+        Storage.save(mc.level.registryAccess());
+        String msg = "Sort Planner: added to plan (" + topped + " topped up, " + near + " near their category, " + elsewhere + " elsewhere)";
+        if (noFit > 0) msg += " - " + noFit + " stacks don't fit";
+        return msg;
+    }
+
+    private static Spot findSpot(ItemStack tmpl, String cat) {
+        boolean shulkerItem = isShulkerItem(tmpl);
+        Spot best = null;
+        int bestDist = Integer.MAX_VALUE;
+        for (var e : Plan.TARGETS.entrySet()) {                     // free slot closest to the same category
+            String key = e.getKey();
+            if (key.equals("ender") || Plan.isTemp(key) || (shulkerItem && isShulkerBox(key))) continue;
+            List<ItemStack> t = e.getValue();
+            List<Integer> same = new ArrayList<>();
+            for (int i = 0; i < t.size(); i++)
+                if (!t.get(i).isEmpty() && Categorizer.categoryOf(mainItem(t.get(i))).equals(cat)) same.add(i);
+            if (same.isEmpty()) continue;
+            for (int i = 0; i < t.size(); i++) {
+                if (!t.get(i).isEmpty()) continue;
+                int d = Integer.MAX_VALUE;
+                for (int j : same) d = Math.min(d, Math.abs(i - j));
+                if (d < bestDist) { bestDist = d; best = new Spot(key, i, true); }
+            }
+        }
+        if (best != null) return best;
+
+        int bestFree = 0;                                           // else: container with the most free slots
+        for (var e : Plan.TARGETS.entrySet()) {
+            String key = e.getKey();
+            if (key.equals("ender") || Plan.isTemp(key) || (shulkerItem && isShulkerBox(key))) continue;
+            List<ItemStack> t = e.getValue();
+            int free = 0, last = -1;
+            for (int i = 0; i < t.size(); i++) { if (t.get(i).isEmpty()) free++; else last = i; }
+            if (free <= bestFree) continue;
+            int pick = -1;
+            for (int i = last + 1; i < t.size() && pick < 0; i++) if (t.get(i).isEmpty()) pick = i;
+            for (int i = 0; i < t.size() && pick < 0; i++) if (t.get(i).isEmpty()) pick = i;
+            bestFree = free;
+            best = new Spot(key, pick, false);
+        }
+        return best;
+    }
+
+    /** Items you took out since this container was last scanned stop being "to fix". */
+    public static String acceptRemovals(Minecraft mc, net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> screen) {
+        ContainerCapture.Info info = ContainerCapture.currentInfo(screen);
+        if (info == null || mc.level == null) return "Sort Planner: open a scanned container first";
+        List<ItemStack> target = Plan.TARGETS.get(info.key());
+        ScanData.ContainerRecord rec = ScanData.CONTAINERS.get(info.key());
+        if (target == null || rec == null) return "Sort Planner: this container isn't in the plan";
+
+        int n = 0;
+        for (int i = 0; i < info.size() && i < target.size() && i < rec.slots().size(); i++) {
+            ItemStack before = rec.slots().get(i), t = target.get(i), cur = screen.getMenu().getSlot(i).getItem();
+            if (before.isEmpty() || t.isEmpty() || !ItemStack.isSameItemSameComponents(before, t)) continue;
+            int taken;
+            if (cur.isEmpty()) taken = before.getCount();
+            else if (ItemStack.isSameItemSameComponents(cur, before) && cur.getCount() < before.getCount())
+                taken = before.getCount() - cur.getCount();
+            else continue;
+            int left = t.getCount() - taken;
+            target.set(i, left <= 0 ? ItemStack.EMPTY : t.copyWithCount(left));
+            n++;
+        }
+        if (n > 0) Storage.save(mc.level.registryAccess());
+        return n == 0 ? "Sort Planner: nothing taken out since the last scan" : "Sort Planner: accepted " + n + " removed slots";
+    }
+
     // ---- Physical container order ----
 
     private static BlockPos pos(String key) { return ScanData.CONTAINERS.get(key).pos(); }

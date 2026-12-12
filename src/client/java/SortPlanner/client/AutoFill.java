@@ -13,11 +13,13 @@ import java.util.List;
 import java.util.Set;
 
 public final class AutoFill {
-    private enum Mode { FILL, SWAP, SORT, TAKEOUT }
+    private enum Mode { FILL, SWAP, SORT, TAKEOUT, AUTO }
 
     private static AbstractContainerScreen<?> job = null;
     private static Mode mode = Mode.FILL;
     private static int wait = 0;
+    private static int phase = 0, passes = 0;
+    private static boolean changed = false;
     private static final Set<Integer> tried = new HashSet<>();
 
     private AutoFill() {}
@@ -26,12 +28,14 @@ public final class AutoFill {
     public static void startSort(AbstractContainerScreen<?> screen) { start(screen, Mode.SORT); }
     public static void startTakeOut(AbstractContainerScreen<?> screen) { start(screen, Mode.TAKEOUT); }
     public static void startSwap(AbstractContainerScreen<?> screen) { start(screen, Mode.SWAP); }
+    public static void startAuto(AbstractContainerScreen<?> screen) { start(screen, Mode.AUTO); }
 
     private static void start(AbstractContainerScreen<?> screen, Mode m) {
         job = screen;
         mode = m;
         wait = 0;
         tried.clear();
+        phase = 0; passes = 0; changed = false;
     }
 
     /** Called every client tick. */
@@ -56,7 +60,24 @@ public final class AutoFill {
             case SWAP -> doOneFill(screen, true);
             case SORT -> doOneSort(screen);
             case TAKEOUT -> doOneTakeOut(screen);
+            case AUTO -> doAuto(screen);
         };
+    }
+
+    /** Take out -> Sort -> Fill+Swap, repeated until a full pass changes nothing (max 5 passes). */
+    private static boolean doAuto(AbstractContainerScreen<?> screen) {
+        for (int tries = 0; tries < 12; tries++) {
+            boolean did = switch (phase) {
+                case 0 -> doOneTakeOut(screen);
+                case 1 -> doOneSort(screen);
+                default -> doOneFill(screen, true);
+            };
+            if (did) { changed = true; return true; }
+            if (phase < 2) { phase++; continue; }
+            if (!changed || ++passes >= 5) return false;
+            phase = 0; changed = false; tried.clear();
+        }
+        return false;
     }
 
     /** Shift-click from the player inventory. Returns true if we handled it (vanilla is then skipped). */
@@ -168,7 +189,16 @@ public final class AutoFill {
         for (int i = 0; i < size; i++) {
             if (tried.contains(i)) continue;
             ItemStack cur = menu.getSlot(i).getItem();
-            if (cur.isEmpty() || ItemStack.isSameItemSameComponents(target.get(i), cur)) continue;
+            if (cur.isEmpty()) continue;
+            if (ItemStack.isSameItemSameComponents(target.get(i), cur)) {   // right item, too many
+                int excess = cur.getCount() - target.get(i).getCount();
+                if (excess <= 0) continue;
+                int amount = Math.min(excess, surplusOf(kinds, surplus, cur, menu, target, size));
+                if (amount <= 0) continue;
+                tried.add(i);
+                if (trim(menu, i, cur.getCount() - amount, info.size())) return true;
+                continue;
+            }
             if (surplusOf(kinds, surplus, cur, menu, target, size) >= cur.getCount()) {
                 tried.add(i);
                 quickMove(menu, i);
@@ -225,6 +255,22 @@ public final class AutoFill {
 
     private static void quickMove(AbstractContainerMenu menu, int slot) {
         click(menu, slot, 0, ClickType.QUICK_MOVE);
+    }
+
+    /** Leaves 'keep' items in the slot and puts the rest into an inventory slot. */
+    private static boolean trim(AbstractContainerMenu menu, int slot, int keep, int containerSize) {
+        ItemStack cur = menu.getSlot(slot).getItem();
+        int dest = -1;
+        for (int j = containerSize; j < menu.slots.size() && dest < 0; j++) {
+            ItemStack s = menu.getSlot(j).getItem();
+            if (s.isEmpty() || (ItemStack.isSameItemSameComponents(s, cur) && s.getCount() < s.getMaxStackSize())) dest = j;
+        }
+        if (dest < 0) return false;                                    // inventory full
+        click(menu, slot, 0, ClickType.PICKUP);                        // pick up the whole stack
+        for (int k = 0; k < keep; k++) click(menu, slot, 1, ClickType.PICKUP); // put back what should stay
+        click(menu, dest, 0, ClickType.PICKUP);                        // rest goes into the inventory
+        if (!menu.getCarried().isEmpty()) click(menu, slot, 0, ClickType.PICKUP); // anything left over goes back
+        return true;
     }
 
     private static void click(AbstractContainerMenu menu, int slot, int button, ClickType type) {

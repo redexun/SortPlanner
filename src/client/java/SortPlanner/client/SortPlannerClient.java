@@ -9,6 +9,7 @@ import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.client.screen.v1.Screens;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
@@ -79,22 +80,41 @@ public class SortPlannerClient implements ClientModInitializer {
             ContainerCapture.onOpen(acs);
             if (hooked.add(screen)) {   // only once per screen, even after window resizes
                 ScreenEvents.remove(screen).register(s -> ContainerCapture.onClose(acs));
-                ScreenEvents.afterRender(screen).register((s, g, mx, my, d) -> PlanOverlay.render(acs, g));
+                ScreenEvents.afterRender(screen).register((s, g, mx, my, d) -> {
+                    PlanOverlay.render(acs, g);
+                    Marker.render(acs, g);
+                });
             }
 
             ContainerCapture.Info info = ContainerCapture.currentInfo(acs);
-            if (info != null && (Plan.has(info.key()) || info.type().equals("Shulker Box"))) {
+            if (info != null && (!Plan.TARGETS.isEmpty() || info.type().equals("Shulker Box"))) {
                 PanelLayout L = PanelLayout.compute(acs, info.size());
-                int bw = (L.w() - 2) / 2;
-                int x1 = L.x(), x2 = L.x() + bw + 2, y1 = L.buttonsY(), y2 = y1 + 22;
+                int full = L.w(), bw = (full - 2) / 2;
+                int x1 = L.x(), x2 = L.x() + bw + 2;
+                int y1 = L.buttonsY(), y2 = y1 + 22, y3 = y2 + 22, y4 = y3 + 22;
+
+                button(screen, "Auto", "Auto: runs Take out, then Sort, then Fill and Swap, and repeats until nothing changes.",
+                        x1, y1, full, () -> AutoFill.startAuto(acs));
                 button(screen, "Fill", "Fill from inventory: moves items from your inventory into their planned slots here.",
-                        x1, y1, bw, () -> AutoFill.startFill(acs));
+                        x1, y2, bw, () -> AutoFill.startFill(acs));
                 button(screen, "Sort", "Sort within container: rearranges items inside this container to match the plan.",
-                        x2, y1, bw, () -> AutoFill.startSort(acs));
+                        x2, y2, bw, () -> AutoFill.startSort(acs));
                 button(screen, "Take out", "Take out misplaced: moves everything this container shouldn't hold into your inventory.",
-                        x1, y2, bw, () -> AutoFill.startTakeOut(acs));
+                        x1, y3, bw, () -> AutoFill.startTakeOut(acs));
                 button(screen, "Swap", "Swap with inventory: if both are full, swaps wrong items here for correct ones from your inventory.",
-                        x2, y2, bw, () -> AutoFill.startSwap(acs));
+                        x2, y3, bw, () -> AutoFill.startSwap(acs));
+                Button mark = button(screen, "Mark new",
+                        "Mark new items: click the new items in your inventory, then press Add. They are placed into the plan without changing anything else.",
+                        x1, y4, bw, () -> Marker.press(acs));
+                button(screen, "Accept", "Accept removals: press this after taking items out of this container, so they stop showing as 'to fix'. Press it before closing the container.",
+                        x2, y4, bw, () -> {
+                            Minecraft m = Minecraft.getInstance();
+                            String msg = Planner.acceptRemovals(m, acs);
+                            if (m.player != null) m.player.displayClientMessage(Component.literal(msg), true);
+                        });
+                Marker.onInit(acs, mark);
+            } else {
+                Marker.onInit(acs, null);
             }
         });
 
@@ -102,9 +122,11 @@ public class SortPlannerClient implements ClientModInitializer {
         ClientPlayConnectionEvents.DISCONNECT.register((handler, mc) -> Storage.onLeave());
     }
 
-    private static void button(Screen screen, String label, String tip, int x, int y, int w, Runnable action) {
-        Screens.getButtons(screen).add(Button.builder(Component.literal(label), b -> action.run())
-                .bounds(x, y, w, 20).tooltip(Tooltip.create(Component.literal(tip))).build());
+    private static Button button(Screen screen, String label, String tip, int x, int y, int w, Runnable action) {
+        Button b = Button.builder(Component.literal(label), btn -> action.run())
+                .bounds(x, y, w, 20).tooltip(Tooltip.create(Component.literal(tip))).build();
+        Screens.getButtons(screen).add(b);
+        return b;
     }
 
     private static KeyMapping register(String name, int key) {

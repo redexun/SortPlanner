@@ -6,7 +6,7 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 /** Where the mirror panel and its buttons go, adapted to GUI scale and window size. */
 public record PanelLayout(int x, int y, float scale, int w, int h, int buttonsY) {
     public static final int BASE_W = 9 * 18 + 8;
-    public static final int BUTTONS_H = 46;
+    public static final int BUTTONS_H = 90;
 
     public static PanelLayout compute(AbstractContainerScreen<?> screen, int slots) {
         AbstractContainerScreenAccessor acc = (AbstractContainerScreenAccessor) screen;
