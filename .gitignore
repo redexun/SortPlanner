@@ -1,0 +1,13 @@
+.gradle/
+build/
+run/
+out/
+bin/
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+*.log
+hs_err_pid*
+.DS_Store

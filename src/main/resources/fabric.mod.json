@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "id": "sortplanner",
+  "version": "${version}",
+  "name": "Sort Planner",
+  "description": "Scans your storage, plans a clean sort, and shows it with ghost items, a mirror panel and in-world outlines.",
+  "authors": ["Red"],
+  "icon": "assets/sortplanner/SortPlanner.png",
+  "contact": {},
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "SortPlanner.client.SortPlannerClient"
+    ],
+    "main": [
+      "SortPlanner.SortPlanner"
+    ],
+    "modmenu": [
+      "SortPlanner.client.ModMenuIntegration"
+    ]
+  },
+  "mixins": [
+    "sortplanner.mixins.json",
+    {
+      "config": "sortplanner.client.mixins.json",
+      "environment": "client"
+    }
+  ],
+  "depends": {
+    "fabricloader": ">=0.18.0",
+    "fabric-api": "*",
+    "minecraft": "${minecraft_version}"
+  }
+}

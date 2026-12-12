@@ -1,0 +1,9 @@
+{
+  "key.category.sortplanner.main": "Sort Planner",
+  "key.sortplanner.scan": "Start/Stop Scan",
+  "key.sortplanner.debug": "Show Scan Data",
+  "key.sortplanner.plan": "Create Sort Plan",
+  "key.sortplanner.display": "Cycle Plan Display",
+  "key.sortplanner.outlines": "Toggle Container Outlines",
+  "key.sortplanner.settings": "Open Settings"
+}
