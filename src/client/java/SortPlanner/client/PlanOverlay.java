@@ -3,7 +3,7 @@ package SortPlanner.client;
 import SortPlanner.client.mixin.AbstractContainerScreenAccessor;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.Slot;
@@ -26,7 +26,7 @@ public final class PlanOverlay {
 
     private PlanOverlay() {}
 
-    public static void render(AbstractContainerScreen<?> screen, GuiGraphics g) {
+    public static void render(AbstractContainerScreen<?> screen, GuiGraphicsExtractor g) {
         if (mode == Mode.OFF) return;
         ContainerCapture.Info info = ContainerCapture.currentInfo(screen);
         if (info == null) return;
@@ -46,18 +46,18 @@ public final class PlanOverlay {
                 ItemStack want = target.get(i), have = menu.getSlot(i).getItem();
                 if (have.isEmpty() && !want.isEmpty()) {
                     Slot s = menu.getSlot(i);
-                    g.renderItem(want, left + s.x, top + s.y);
-                    g.renderItemDecorations(font, want, left + s.x, top + s.y);
+                    g.item(want, left + s.x, top + s.y);
+                    g.itemDecorations(font, want, left + s.x, top + s.y);
                 }
             }
             g.nextStratum();                                   // draw the following on top of items
             for (int i = 0; i < n; i++) {
                 ItemStack want = target.get(i), have = menu.getSlot(i).getItem();
-                if (ItemStack.matches(want, have)) continue;
+                if (ItemKey.matches(want, have)) continue;
                 Slot s = menu.getSlot(i);
                 int x = left + s.x, y = top + s.y;
                 if (have.isEmpty()) g.fill(x, y, x + 16, y + 16, FADE);
-                else border(g, x, y, ItemStack.isSameItemSameComponents(want, have) ? YELLOW : RED);
+                else border(g, x, y, ItemKey.same(want, have) ? YELLOW : RED);
             }
         }
 
@@ -73,7 +73,7 @@ public final class PlanOverlay {
         Plan.tryClaim(info.key(), box, current);
     }
 
-    private static void border(GuiGraphics g, int x, int y, int c) {
+    private static void border(GuiGraphicsExtractor g, int x, int y, int c) {
         g.fill(x - 1, y - 1, x + 17, y, c);
         g.fill(x - 1, y + 16, x + 17, y + 17, c);
         g.fill(x - 1, y, x, y + 16, c);
@@ -88,24 +88,24 @@ public final class PlanOverlay {
         void add(ItemStack s) {
             if (s.isEmpty()) return;
             for (int i = 0; i < items.size(); i++)
-                if (ItemStack.isSameItemSameComponents(items.get(i), s)) { counts.set(i, counts.get(i) + s.getCount()); return; }
+                if (ItemKey.same(items.get(i), s)) { counts.set(i, counts.get(i) + s.getCount()); return; }
             items.add(s); counts.add(s.getCount());
         }
         int countOf(ItemStack s) {
             for (int i = 0; i < items.size(); i++)
-                if (ItemStack.isSameItemSameComponents(items.get(i), s)) return counts.get(i);
+                if (ItemKey.same(items.get(i), s)) return counts.get(i);
             return 0;
         }
     }
 
-    private static void panel(GuiGraphics g, Font font, List<ItemStack> target,
+    private static void panel(GuiGraphicsExtractor g, Font font, List<ItemStack> target,
                               AbstractContainerMenu menu, int n, AbstractContainerScreen<?> screen) {
         PanelLayout L = PanelLayout.compute(screen, n);
         int rows = (n + 8) / 9;
         int w = PanelLayout.BASE_W, h = rows * 18 + 22;
 
         int wrong = 0;
-        for (int i = 0; i < n; i++) if (!ItemStack.matches(target.get(i), menu.getSlot(i).getItem())) wrong++;
+        for (int i = 0; i < n; i++) if (!ItemKey.matches(target.get(i), menu.getSlot(i).getItem())) wrong++;
         int[] p = Plan.progress();
         int pct = p[1] == 0 ? 100 : p[0] * 100 / p[1];
 
@@ -115,21 +115,21 @@ public final class PlanOverlay {
 
         g.fill(0, 0, w, h, 0x90202020);
         String status = wrong == 0 ? "\u2714 Done" : wrong + " to fix";
-        g.drawString(font, "Sorted  " + status + "  (" + pct + "% total)", 4, 4,
+        g.text(font, "Sorted  " + status + "  (" + pct + "% total)", 4, 4,
                 wrong == 0 ? 0xFF55FF55 : 0xFFFFFFFF);
 
         int gx = 4, gy = 16;
         for (int i = 0; i < n; i++) {
             int sx = gx + (i % 9) * 18, sy = gy + (i / 9) * 18;
-            boolean ok = ItemStack.matches(target.get(i), menu.getSlot(i).getItem());
+            boolean ok = ItemKey.matches(target.get(i), menu.getSlot(i).getItem());
             g.fill(sx, sy, sx + 16, sy + 16, ok ? 0x6030A030 : 0x60606060);
         }
         for (int i = 0; i < n; i++) {
             ItemStack t = target.get(i);
             if (t.isEmpty()) continue;
             int sx = gx + (i % 9) * 18, sy = gy + (i / 9) * 18;
-            g.renderItem(t, sx, sy);
-            g.renderItemDecorations(font, t, sx, sy);
+            g.item(t, sx, sy);
+            g.itemDecorations(font, t, sx, sy);
         }
         g.nextStratum();
         g.fill(gx - 1, gy - 1, gx + 9 * 18, gy + rows * 18, 0x50202020);
@@ -146,7 +146,7 @@ public final class PlanOverlay {
         for (var e : Plan.TARGETS.entrySet()) {
             if (e.getKey().equals(currentKey)) continue;
             for (ItemStack t : e.getValue())
-                if (ItemStack.isSameItemSameComponents(t, s)) {
+                if (ItemKey.same(t, s)) {
                     if (e.getKey().equals("ender")) return " \u2192 ender chest";
                     ScanData.ContainerRecord r = ScanData.CONTAINERS.get(e.getKey());
                     return r == null ? "" : " \u2192 " + r.pos().toShortString();

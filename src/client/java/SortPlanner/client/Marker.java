@@ -2,7 +2,7 @@ package SortPlanner.client;
 
 import SortPlanner.client.mixin.AbstractContainerScreenAccessor;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
@@ -41,7 +41,7 @@ public final class Marker {
         if (items.isEmpty()) return;
         Minecraft mc = Minecraft.getInstance();
         String msg = Planner.addItems(mc, items);
-        if (mc.player != null) mc.player.displayClientMessage(Component.literal(msg), true);
+        if (mc.player != null) mc.player.sendOverlayMessage(Component.literal(msg));
     }
 
     /** Called from the slot-click mixin. Returns true if the click was used for marking. */
@@ -53,7 +53,7 @@ public final class Marker {
         return true;
     }
 
-    public static void render(AbstractContainerScreen<?> s, GuiGraphics g) {
+    public static void render(AbstractContainerScreen<?> s, GuiGraphicsExtractor g) {
         if (s != screen) return;
         if (button != null)
             button.setMessage(Component.literal(!active ? "Mark new" : marked.isEmpty() ? "Cancel" : "Add (" + marked.size() + ")"));
@@ -71,7 +71,7 @@ public final class Marker {
             g.fill(x - 1, y, x, y + 16, c);
             g.fill(x + 16, y, x + 17, y + 16, c);
         }
-        g.drawCenteredString(Minecraft.getInstance().font, "Click the new items in your inventory, then press Add",
+        g.centeredText(Minecraft.getInstance().font, "Click the new items in your inventory, then press Add",
                 s.width / 2, Math.max(2, top - 12), 0xFF55AAFF);
     }
 }

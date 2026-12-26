@@ -53,7 +53,7 @@ public final class Plan {
         ItemContainerContents c = shell.get(DataComponents.CONTAINER);
         if (c != null) c.copyInto(have);
         for (int i = 0; i < 27 && i < current.size(); i++)
-            if (!ItemStack.matches(have.get(i), current.get(i))) return false;
+            if (!ItemKey.matches(have.get(i), current.get(i))) return false;
         return true;
     }
 
@@ -61,7 +61,7 @@ public final class Plan {
         List<ItemStack> t = TARGETS.get(key);
         ScanData.ContainerRecord r = ScanData.CONTAINERS.get(key);
         if (t == null || r == null || slot >= t.size() || slot >= r.slots().size()) return true;
-        return ItemStack.matches(t.get(slot), r.slots().get(slot));
+        return ItemKey.matches(t.get(slot), r.slots().get(slot));
     }
 
     /** {correct slots, total slots}; placed stand-in shulkers don't count. */

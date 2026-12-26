@@ -32,7 +32,7 @@ public final class Planner {
                 if (Settings.packShulkers && isShulkerItem(s)) {
                     if (isFullPack(s)) { keptPacks.add(s.copy()); continue; }
                     ItemContainerContents c = s.get(DataComponents.CONTAINER);
-                    if (c != null) for (ItemStack in : c.nonEmptyItems()) addToPool(pools, in);
+                    if (c != null) for (ItemStack in : (Iterable<ItemStack>) c.nonEmptyItemCopyStream()::iterator) addToPool(pools, in);
                     ItemStack empty = s.copy();
                     empty.set(DataComponents.CONTAINER, ItemContainerContents.EMPTY);
                     shells.add(new Shell(s.copy(), empty));
@@ -171,7 +171,7 @@ public final class Planner {
 
     private static void addToPool(List<Pool> pools, ItemStack s) {
         for (Pool p : pools)
-            if (ItemStack.isSameItemSameComponents(p.tmpl, s)) { p.count += s.getCount(); return; }
+            if (ItemKey.same(p.tmpl, s)) { p.count += s.getCount(); return; }
         pools.add(new Pool(s.copyWithCount(1), s.getCount()));
     }
 
@@ -181,9 +181,9 @@ public final class Planner {
         if (c == null) return false;
         ItemStack first = null;
         int n = 0;
-        for (ItemStack in : c.nonEmptyItems()) {
+        for (ItemStack in : (Iterable<ItemStack>) c.nonEmptyItemCopyStream()::iterator) {
             if (first == null) first = in;
-            if (!ItemStack.isSameItemSameComponents(first, in) || in.getCount() != in.getMaxStackSize()) return false;
+            if (!ItemKey.same(first, in) || in.getCount() != in.getMaxStackSize()) return false;
             n++;
         }
         return n == 27 && first != null && first.getMaxStackSize() > 1;
@@ -204,7 +204,7 @@ public final class Planner {
         ItemContainerContents c = s.get(DataComponents.CONTAINER);
         if (c == null) return s.getItem();
         Map<Item, Integer> counts = new HashMap<>();
-        for (ItemStack in : c.nonEmptyItems()) counts.merge(in.getItem(), in.getCount(), Integer::sum);
+        for (ItemStack in : (Iterable<ItemStack>) c.nonEmptyItemCopyStream()::iterator) counts.merge(in.getItem(), in.getCount(), Integer::sum);
         return counts.entrySet().stream().max(Map.Entry.comparingByValue()).map(Map.Entry::getKey).orElse(s.getItem());
     }
 
@@ -233,7 +233,7 @@ public final class Planner {
         for (ItemStack s : items) {
             if (s.isEmpty()) continue;
             Pool found = null;
-            for (Pool p : pools) if (ItemStack.isSameItemSameComponents(p.tmpl, s)) { found = p; break; }
+            for (Pool p : pools) if (ItemKey.same(p.tmpl, s)) { found = p; break; }
             if (found != null) found.count += s.getCount();
             else pools.add(new Pool(s.copyWithCount(1), s.getCount()));
         }
@@ -247,7 +247,7 @@ public final class Planner {
                 List<ItemStack> t = e.getValue();
                 for (int i = 0; i < t.size() && left > 0; i++) {
                     ItemStack s = t.get(i);
-                    if (s.isEmpty() || !ItemStack.isSameItemSameComponents(s, p.tmpl) || s.getCount() >= max) continue;
+                    if (s.isEmpty() || !ItemKey.same(s, p.tmpl) || s.getCount() >= max) continue;
                     int add = Math.min(max - s.getCount(), left);
                     t.set(i, s.copyWithCount(s.getCount() + add));
                     left -= add; topped++;
@@ -318,10 +318,10 @@ public final class Planner {
         int n = 0;
         for (int i = 0; i < info.size() && i < target.size() && i < rec.slots().size(); i++) {
             ItemStack before = rec.slots().get(i), t = target.get(i), cur = screen.getMenu().getSlot(i).getItem();
-            if (before.isEmpty() || t.isEmpty() || !ItemStack.isSameItemSameComponents(before, t)) continue;
+            if (before.isEmpty() || t.isEmpty() || !ItemKey.same(before, t)) continue;
             int taken;
             if (cur.isEmpty()) taken = before.getCount();
-            else if (ItemStack.isSameItemSameComponents(cur, before) && cur.getCount() < before.getCount())
+            else if (ItemKey.same(cur, before) && cur.getCount() < before.getCount())
                 taken = before.getCount() - cur.getCount();
             else continue;
             int left = t.getCount() - taken;

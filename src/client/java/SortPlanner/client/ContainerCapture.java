@@ -42,7 +42,7 @@ public final class ContainerCapture {
         String msg = ScanData.scanning
                 ? "Sort Planner: scan started"
                 : "Sort Planner: scan stopped (" + ScanData.CONTAINERS.size() + " containers)";
-        if (mc.player != null) mc.player.displayClientMessage(Component.literal(msg), true);
+        if (mc.player != null) mc.player.sendOverlayMessage(Component.literal(msg));
     }
 
     /** Info for the container screen currently open, or null. */
@@ -79,7 +79,7 @@ public final class ContainerCapture {
         if (Plan.has(info.key()) && mc.player != null) {
             int[] p = Plan.progress();
             if (before[0] != before[1] && p[0] == p[1])
-                mc.player.displayClientMessage(Component.literal("Sort Planner: sorting complete!"), true);
+                mc.player.sendOverlayMessage(Component.literal("Sort Planner: sorting complete!"));
         }
     }
 

@@ -1,6 +1,6 @@
 package SortPlanner.client;
 
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
@@ -43,7 +43,7 @@ public class DebugScreen extends Screen {
         }).bounds(x, 32, 106, 20).tooltip(Tooltip.create(Component.literal(
                 "Switch between what is in your containers now (scan) and where everything should go (plan)."))).build());
         addRenderableWidget(Button.builder(Component.literal("Settings"),
-                        b -> minecraft.setScreen(new SettingsScreen(this))).bounds(x, 56, 106, 20)
+                        b -> minecraft.setScreenAndShow(new SettingsScreen(this))).bounds(x, 56, 106, 20)
                 .tooltip(Tooltip.create(Component.literal("Open the Sort Planner settings."))).build());
         addRenderableWidget(Button.builder(Component.literal("Reload categories"), b -> {
             Categorizer.reload(minecraft); buildCards();
@@ -116,12 +116,12 @@ public class DebugScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float delta) {
-        super.render(g, mouseX, mouseY, delta);
+    public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
+        super.extractRenderState(g, mouseX, mouseY, delta);
 
         int areaL = 10, areaT = 32, areaR = width - 124, areaB = height - 10;
-        g.drawString(font, planMode ? "Sort Planner  -  Plan" : "Sort Planner  -  Scan", 10, 8, 0xFFFFFFFF);
-        g.drawString(font, stats, 10 + font.width("Sort Planner  -  Scan") + 14, 8, 0xFFAAAAAA);
+        g.text(font, planMode ? "Sort Planner  -  Plan" : "Sort Planner  -  Scan", 10, 8, 0xFFFFFFFF);
+        g.text(font, stats, 10 + font.width("Sort Planner  -  Scan") + 14, 8, 0xFFAAAAAA);
         if (planMode && !Plan.TARGETS.isEmpty()) {
             int[] p = Plan.progress();
             int w = areaR - areaL;
@@ -131,7 +131,7 @@ public class DebugScreen extends Screen {
         g.fill(areaL - 2, areaT - 2, areaR + 2, areaB + 2, 0x90101010);
 
         if (cards.isEmpty()) {
-            g.drawCenteredString(font, planMode ? "No plan yet - press L (default key)" : "Nothing scanned yet - press K, then open containers",
+            g.centeredText(font, planMode ? "No plan yet - press L (default key)" : "Nothing scanned yet - press K, then open containers",
                     (areaL + areaR) / 2, (areaT + areaB) / 2, 0xFFAAAAAA);
             return;
         }
@@ -169,15 +169,15 @@ public class DebugScreen extends Screen {
         if (hover != null) g.setTooltipForNextFrame(font, hover, mouseX, mouseY);
     }
 
-    private ItemStack drawCard(GuiGraphics g, Card c, int cx, int cy, int mx, int my, int aL, int aT, int aR, int aB) {
+    private ItemStack drawCard(GuiGraphicsExtractor g, Card c, int cx, int cy, int mx, int my, int aL, int aT, int aR, int aB) {
         int h = c.height(planMode);
         g.fill(cx, cy, cx + CARD_W, cy + h, 0xC0202020);
         g.fill(cx, cy, cx + 2, cy + h, c.color());
 
         String[] parts = c.title().split("\n", 2);
-        g.drawString(font, font.plainSubstrByWidth(parts[0], CARD_W - 12), cx + 6, cy + 4, 0xFFFFFFFF);
-        if (parts.length > 1 && !parts[1].isEmpty()) g.drawString(font, parts[1], cx + 6, cy + 14, 0xFFAAAAAA);
-        g.drawString(font, font.plainSubstrByWidth(c.category(), CARD_W - 12), cx + 6, cy + 24, c.color());
+        g.text(font, font.plainSubstrByWidth(parts[0], CARD_W - 12), cx + 6, cy + 4, 0xFFFFFFFF);
+        if (parts.length > 1 && !parts[1].isEmpty()) g.text(font, parts[1], cx + 6, cy + 14, 0xFFAAAAAA);
+        g.text(font, font.plainSubstrByWidth(c.category(), CARD_W - 12), cx + 6, cy + 24, c.color());
 
         ItemStack hover = null;
         boolean mouseInArea = mx >= aL && mx < aR && my >= aT && my < aB;
@@ -190,13 +190,13 @@ public class DebugScreen extends Screen {
             ItemStack s = c.slots().get(i);
             if (s.isEmpty()) continue;
             int sx = cx + 4 + (i % 9) * 18, sy = cy + HEAD + (i / 9) * 18;
-            g.renderItem(s, sx, sy);
-            g.renderItemDecorations(font, s, sx, sy);
+            g.item(s, sx, sy);
+            g.itemDecorations(font, s, sx, sy);
             if (mouseInArea && mx >= sx && mx < sx + 16 && my >= sy && my < sy + 16) hover = s;
         }
         if (planMode) {
             int fy = cy + h - 11;
-            g.drawString(font, c.wrong() == 0 ? "Done" : c.wrong() + " to fix", cx + 6, fy,
+            g.text(font, c.wrong() == 0 ? "Done" : c.wrong() + " to fix", cx + 6, fy,
                     c.wrong() == 0 ? 0xFF55FF55 : 0xFFFF7070);
         }
         return hover;

@@ -3,7 +3,7 @@ package SortPlanner.client;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 
@@ -41,7 +41,7 @@ public final class AutoFill {
     /** Called every client tick. */
     public static void tick(Minecraft mc) {
         if (job == null) return;
-        if (mc.screen != job) { job = null; return; }
+        if (mc.gui.screen() != job) { job = null; return; }
         if (wait > 0) { wait--; return; }
         if (Settings.moveDelayTicks <= 0) {
             int guard = 0;
@@ -129,8 +129,8 @@ public final class AutoFill {
     private static int findSwapDest(AbstractContainerMenu menu, List<ItemStack> target, int size, ItemStack s) {
         for (int i = 0; i < size && i < target.size(); i++) {
             ItemStack t = target.get(i), cur = menu.getSlot(i).getItem();
-            if (t.isEmpty() || cur.isEmpty() || !ItemStack.isSameItemSameComponents(t, s)) continue;
-            if (!ItemStack.isSameItemSameComponents(t, cur)) return i;
+            if (t.isEmpty() || cur.isEmpty() || !ItemKey.same(t, s)) continue;
+            if (!ItemKey.same(t, cur)) return i;
         }
         return -1;
     }
@@ -150,17 +150,17 @@ public final class AutoFill {
             ItemStack t = target.get(dest);
             if (t.isEmpty()) continue;
             ItemStack cur = menu.getSlot(dest).getItem();
-            if (ItemStack.matches(t, cur)) continue;
-            boolean sameKind = ItemStack.isSameItemSameComponents(t, cur);
+            if (ItemKey.matches(t, cur)) continue;
+            boolean sameKind = ItemKey.same(t, cur);
             if (sameKind && cur.getCount() > t.getCount()) continue; // too many here, surplus is handled elsewhere
 
             for (int src = 0; src < size; src++) {
                 if (src == dest) continue;
                 ItemStack s = menu.getSlot(src).getItem();
-                if (s.isEmpty() || !ItemStack.isSameItemSameComponents(t, s)) continue;
+                if (s.isEmpty() || !ItemKey.same(t, s)) continue;
                 ItemStack st = target.get(src);
-                if (ItemStack.matches(st, s)) continue;                    // already perfect
-                if (ItemStack.isSameItemSameComponents(st, s) && s.getCount() <= st.getCount()) continue; // belongs there
+                if (ItemKey.matches(st, s)) continue;                    // already perfect
+                if (ItemKey.same(st, s) && s.getCount() <= st.getCount()) continue; // belongs there
                 int need = (cur.isEmpty() || sameKind) ? t.getCount() - cur.getCount() : Integer.MAX_VALUE; // swap = place all
                 move(menu, src, dest, need);
                 return true;
@@ -190,7 +190,7 @@ public final class AutoFill {
             if (tried.contains(i)) continue;
             ItemStack cur = menu.getSlot(i).getItem();
             if (cur.isEmpty()) continue;
-            if (ItemStack.isSameItemSameComponents(target.get(i), cur)) {   // right item, too many
+            if (ItemKey.same(target.get(i), cur)) {   // right item, too many
                 int excess = cur.getCount() - target.get(i).getCount();
                 if (excess <= 0) continue;
                 int amount = Math.min(excess, surplusOf(kinds, surplus, cur, menu, target, size));
@@ -212,7 +212,7 @@ public final class AutoFill {
     private static void addKind(List<ItemStack> kinds, List<Integer> counts, ItemStack s, int sign) {
         if (s.isEmpty()) return;
         for (int k = 0; k < kinds.size(); k++)
-            if (ItemStack.isSameItemSameComponents(kinds.get(k), s)) { counts.set(k, counts.get(k) + sign * s.getCount()); return; }
+            if (ItemKey.same(kinds.get(k), s)) { counts.set(k, counts.get(k) + sign * s.getCount()); return; }
         kinds.add(s);
         counts.add(sign * s.getCount());
     }
@@ -220,7 +220,7 @@ public final class AutoFill {
     private static int surplusOf(List<ItemStack> kinds, List<Integer> counts, ItemStack s,
                                  AbstractContainerMenu menu, List<ItemStack> target, int size) {
         for (int k = 0; k < kinds.size(); k++)
-            if (ItemStack.isSameItemSameComponents(kinds.get(k), s)) return counts.get(k);
+            if (ItemKey.same(kinds.get(k), s)) return counts.get(k);
         return 0;
     }
 
@@ -230,7 +230,7 @@ public final class AutoFill {
     private static int findDest(AbstractContainerMenu menu, List<ItemStack> target, int size, ItemStack s) {
         int emptyMatch = -1;
         for (int i = 0; i < size && i < target.size(); i++) {
-            if (!ItemStack.isSameItemSameComponents(target.get(i), s) || needed(menu, target, i) <= 0) continue;
+            if (!ItemKey.same(target.get(i), s) || needed(menu, target, i) <= 0) continue;
             if (!menu.getSlot(i).getItem().isEmpty()) return i;
             if (emptyMatch < 0) emptyMatch = i;
         }
@@ -241,20 +241,20 @@ public final class AutoFill {
         ItemStack t = target.get(i), cur = menu.getSlot(i).getItem();
         if (t.isEmpty()) return 0;
         if (cur.isEmpty()) return t.getCount();
-        if (!ItemStack.isSameItemSameComponents(cur, t)) return 0;
+        if (!ItemKey.same(cur, t)) return 0;
         return t.getCount() - cur.getCount();
     }
 
     private static void move(AbstractContainerMenu menu, int src, int dest, int needed) {
         int carried = menu.getSlot(src).getItem().getCount();
-        click(menu, src, 0, ClickType.PICKUP);                                 // pick up
-        if (carried <= needed) click(menu, dest, 0, ClickType.PICKUP);         // place all (or swap)
-        else for (int i = 0; i < needed; i++) click(menu, dest, 1, ClickType.PICKUP); // place exactly what's needed
-        if (!menu.getCarried().isEmpty()) click(menu, src, 0, ClickType.PICKUP); // put the rest back
+        click(menu, src, 0, ContainerInput.PICKUP);                                 // pick up
+        if (carried <= needed) click(menu, dest, 0, ContainerInput.PICKUP);         // place all (or swap)
+        else for (int i = 0; i < needed; i++) click(menu, dest, 1, ContainerInput.PICKUP); // place exactly what's needed
+        if (!menu.getCarried().isEmpty()) click(menu, src, 0, ContainerInput.PICKUP); // put the rest back
     }
 
     private static void quickMove(AbstractContainerMenu menu, int slot) {
-        click(menu, slot, 0, ClickType.QUICK_MOVE);
+        click(menu, slot, 0, ContainerInput.QUICK_MOVE);
     }
 
     /** Leaves 'keep' items in the slot and puts the rest into an inventory slot. */
@@ -263,19 +263,19 @@ public final class AutoFill {
         int dest = -1;
         for (int j = containerSize; j < menu.slots.size() && dest < 0; j++) {
             ItemStack s = menu.getSlot(j).getItem();
-            if (s.isEmpty() || (ItemStack.isSameItemSameComponents(s, cur) && s.getCount() < s.getMaxStackSize())) dest = j;
+            if (s.isEmpty() || (ItemKey.same(s, cur) && s.getCount() < s.getMaxStackSize())) dest = j;
         }
         if (dest < 0) return false;                                    // inventory full
-        click(menu, slot, 0, ClickType.PICKUP);                        // pick up the whole stack
-        for (int k = 0; k < keep; k++) click(menu, slot, 1, ClickType.PICKUP); // put back what should stay
-        click(menu, dest, 0, ClickType.PICKUP);                        // rest goes into the inventory
-        if (!menu.getCarried().isEmpty()) click(menu, slot, 0, ClickType.PICKUP); // anything left over goes back
+        click(menu, slot, 0, ContainerInput.PICKUP);                        // pick up the whole stack
+        for (int k = 0; k < keep; k++) click(menu, slot, 1, ContainerInput.PICKUP); // put back what should stay
+        click(menu, dest, 0, ContainerInput.PICKUP);                        // rest goes into the inventory
+        if (!menu.getCarried().isEmpty()) click(menu, slot, 0, ContainerInput.PICKUP); // anything left over goes back
         return true;
     }
 
-    private static void click(AbstractContainerMenu menu, int slot, int button, ClickType type) {
+    private static void click(AbstractContainerMenu menu, int slot, int button, ContainerInput type) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.gameMode != null && mc.player != null)
-            mc.gameMode.handleInventoryMouseClick(menu.containerId, slot, button, type, mc.player);
+            mc.gameMode.handleContainerInput(menu.containerId, slot, button, type, mc.player);
     }
 }

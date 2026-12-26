@@ -1,7 +1,7 @@
 package SortPlanner.client;
 
 import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
@@ -74,10 +74,10 @@ public class SettingsScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float delta) {
-        super.render(g, mouseX, mouseY, delta);
-        g.drawCenteredString(font, title, width / 2, 15, 0xFFFFFFFF);
-        g.drawCenteredString(font, "Hover a button to see what it does. Planner options apply the next time you press L.",
+    public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
+        super.extractRenderState(g, mouseX, mouseY, delta);
+        g.centeredText(font, title, width / 2, 15, 0xFFFFFFFF);
+        g.centeredText(font, "Hover a button to see what it does. Planner options apply the next time you press L.",
                 width / 2, height - 16, 0xFF999999);
     }
 
@@ -94,6 +94,6 @@ public class SettingsScreen extends Screen {
 
     @Override
     public void onClose() {
-        minecraft.setScreen(parent);
+        minecraft.setScreenAndShow(parent);
     }
 }
